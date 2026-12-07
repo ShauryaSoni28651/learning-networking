@@ -3,6 +3,8 @@
  * sends only ony thing no matter the request
  */
 
+// ! currently this is listenes to only one client, cahnge some things to make it such that it onyl stops if user stops it
+
 #include <stdbool.h>
 #include <stdlib.h>
 #include <stdio.h>

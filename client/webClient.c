@@ -4,14 +4,43 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
-#define PORT 80
+int PORT = 80;
+
+char* get_hostname(const char *full_url) {
+    const char *temp_url = full_url;
+    if (strncmp("http://", temp_url, 7) == 0) {
+        temp_url += 7;
+    }
+
+    const char *temp_url_end = strpbrk(temp_url, ":/");
+    size_t hostname_len = temp_url_end ? (size_t)(temp_url_end - temp_url) : strlen(temp_url);
+
+    char *hostname = malloc(hostname_len + 1);
+    if (hostname != NULL) {
+        memcpy(hostname, temp_url, hostname_len);
+        hostname[hostname_len] = '\0';
+    }
+
+    const char *port = (temp_url_end != NULL && *temp_url_end == ':') ? temp_url_end + 1 : NULL;
+    if (port) {
+        PORT = atoi(port);
+    }
+
+    return hostname;
+}
 
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "Usage: webClient.exe <website link>");
         return 1;
     }
-    const char *website_to_connect = argv[1];
+
+    // processing the argument given to connect to since in http://example.com, only example.com is the hostname
+    const char *url = argv[1];
+    const char *website_to_connect = get_hostname(url);
+
+    char port_in_string[33];
+    itoa(PORT, port_in_string, 10);
 
     WSADATA wsa;
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
@@ -26,7 +55,7 @@ int main(int argc, char **argv) {
     hints.ai_protocol = IPPROTO_TCP;
     
     // this give a linked list of addresses
-    int status = getaddrinfo(website_to_connect, "80", &hints, &result);
+    int status = getaddrinfo(website_to_connect, port_in_string, &hints, &result);
     if (status != 0) {
         fprintf(stderr, "getaddrinfo failed - %s", gai_strerror(status));
         WSACleanup();
