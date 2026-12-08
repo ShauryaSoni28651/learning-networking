@@ -1,0 +1,8 @@
+Stress test run: 12/08/2026 23:33:42
+Url: http://127.0.0.1:28333
+Throttle limit: 10
+Requests: 200
+ok: 200  fail: 0
+Elapsed: 00:00:01.2427531
+
+Failures:

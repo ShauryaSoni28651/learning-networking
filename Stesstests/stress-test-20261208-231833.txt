@@ -1,0 +1,17 @@
+Stress test run: 12/08/2026 23:19:25
+Url: http://localhost:28333
+Throttle limit: 20
+Requests: 500
+ok: 491  fail: 9
+Elapsed: 00:00:51.8212875
+
+Failures:
+An error occurred while sending the request.
+An error occurred while sending the request.
+An error occurred while sending the request.
+An error occurred while sending the request.
+An error occurred while sending the request.
+An error occurred while sending the request.
+An error occurred while sending the request.
+An error occurred while sending the request.
+An error occurred while sending the request.

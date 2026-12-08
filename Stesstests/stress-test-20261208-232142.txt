@@ -1,0 +1,8 @@
+Stress test run: 12/08/2026 23:22:34
+Url: http://localhost:28333
+Throttle limit: 20
+Requests: 500
+ok: 500  fail: 0
+Elapsed: 00:00:51.4941586
+
+Failures:
