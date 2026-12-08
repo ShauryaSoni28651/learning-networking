@@ -4,11 +4,22 @@
 #include <string.h>
 #include <winsock2.h>
 
+// helper function to check \r\n\r\n
+static int contains_header_end(const char *buf, size_t len) {
+    if (len < 4) return 0;
+    for (size_t i = 0; i + 4 <= len; i++) {
+        if (buf[i] == '\r' && buf[i+1] == '\n' && buf[i+2] == '\r' && buf[i+3] == '\n')
+            return 1;
+    }
+    return 0;
+}
 
 int main(int argc, char **argv) {
     int PORT = 28333;
 
     if (argc == 2) PORT = atoi(argv[1]);
+    
+    // this is the response the server will give
     
     WSADATA wsa;
     // WSAStartup returns 0 when it suceeds
@@ -36,7 +47,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    if (listen(server_socket, 1) == SOCKET_ERROR) {
+    if (listen(server_socket, SOMAXCONN) == SOCKET_ERROR) {
         fprintf(stderr, "Server listen failed - %d\n", WSAGetLastError());
         closesocket(server_socket);
         WSACleanup();
@@ -55,34 +66,50 @@ int main(int argc, char **argv) {
             return 1;
         }
 
+        size_t capacity = 4096;
+        size_t size = 0;
         char *buffer = malloc(4096);
-        int n = 0;
-        while (true) {
-            char *part = malloc(4096);
-            int recieved = recv(client, part, 4096, 0);
+        if (buffer == NULL) {
+            fprintf(stderr, "Memory allocation failed.\n");
+            closesocket(client);
+            closesocket(server_socket);
+            WSACleanup();
+            return 1;
+        }
 
-            if (recieved > 0) {
-                memcpy(buffer + (n * 4096), part, recieved);
-                if (recieved == 4096) buffer = realloc(buffer, 4096 + (n * 4096));
-                if (recieved > 0 && recieved < 4096) {
-                    
-                    printf("The recieved buffer is - \n\n%s", buffer);
-                    // this mean this will be the last pass after that connection will be closed
+        while (true) {
+            // the capacity is not enough
+            if ((capacity - size) < 4096) {
+                capacity = capacity * 2;
+                char *temp = realloc(buffer, capacity);
+                if (temp == NULL) {
+                    fprintf(stderr, "Memory allocation failed.\n");
+                    closesocket(client);
+                    closesocket(server_socket);
+                    WSACleanup();
+                    return 1;
+                } else buffer = temp;
+            }
+
+            int byte_recieved = recv(client, buffer + size, 4096, 0);
+            if (byte_recieved > 0) {
+                size += byte_recieved;
+
+                if (contains_header_end(buffer, size)) {
                     const char *response = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\nConnection: close\r\n\r\nHello!";
                     send(client, response, (int)strlen(response), 0);
                     break;
                 }
-            } else if (recieved == 0) {
-                break;
-            } else if (recieved < 0) {
-                fprintf(stderr, "Error in recv function - %d\n", WSAGetLastError());
-                closesocket(client);
             }
-            n++;
-            free(part);
+            else if (byte_recieved == 0) break;
+            else if (byte_recieved < 0) {
+                fprintf(stderr, "Error in recv function - %d\n", WSAGetLastError());
+                break;
+            }
         }
-        closesocket(client);
+        buffer[size] = '\0';
         free(buffer);
+        closesocket(client);
     }
     return 0;
 }

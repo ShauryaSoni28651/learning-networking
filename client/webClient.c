@@ -1,3 +1,4 @@
+#include <stdbool.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -101,30 +102,43 @@ int main(int argc, char **argv) {
     send(client_socket, request, strlen(request), 0);
 
     // getting the website response
-    // TODO refractor and recheck the if else statements
+    size_t capacity = 4096;
+    size_t size = 0;
     char *response = malloc(4096);
-    int n = 0;
-    while (1) {
-        char *part = malloc(4096);
-        int bytes_recieved = recv(client_socket, part, 4096, 0); // recv function give the number of bytes recived
-        
-        if (bytes_recieved > 0) {
-            memcpy(response + (n * 4096), part, bytes_recieved);
-            if (bytes_recieved == 4096) {
-                response = realloc(response, 4096 + (n * 4096));
-            }
-        } else if (bytes_recieved == 0) {
-            break;      // connection is close
-        } else if (bytes_recieved < 0) {
+    if (response == NULL) {
+        fprintf(stderr, "Memory allocation failed.\n");
+        closesocket(client_socket);
+        WSACleanup();
+        return 1;
+    }
+
+    while (true) {
+        if ((capacity - size) < 4096) {
+            capacity = capacity * 2;
+            char *temp = realloc(response, capacity);
+            if (temp == NULL) {
+                fprintf(stderr, "Memory allocation failed.\n");
+                closesocket(client_socket);
+                WSACleanup();
+                return 1;
+            } else response = temp;
+        }
+
+        int bytes_recieved = recv(client_socket, response + size, 4096, 0);
+
+        if (bytes_recieved > 0) size += bytes_recieved;
+        else if (bytes_recieved == 0) break;
+        else if (bytes_recieved < 0) {
             fprintf(stderr, "Error in recv function - %d\n", WSAGetLastError());
             closesocket(client_socket);
             WSACleanup();
             return 1;
         }
-        n++;
-        free(part);
     }
+    response[size] = '\0';
     printf("%s\n", response);
+    free(response);
+    closesocket(client_socket);
     
     return 0;
 }   
