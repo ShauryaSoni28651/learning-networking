@@ -35,10 +35,8 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    // processing the argument given to connect to since in http://example.com, only example.com is the hostname
     const char *url = argv[1];
     const char *website_to_connect = get_hostname(url);
-
     char port_in_string[33];
     itoa(PORT, port_in_string, 10);
 
@@ -88,8 +86,9 @@ int main(int argc, char **argv) {
     }
 
     // now the connection is done, now give requests and take responses
+
     // building the request string
-    size_t len = strlen(website_to_connect) + sizeof("GET / HTTP/1.1\r\nHost: \r\nConnection: close\r\n\r\n") + 1; // +1 is for null terminator
+    int len = snprintf(NULL, 0, "GET / HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", website_to_connect) + 1;
     char *request = malloc(len);
     if (request == NULL) {
         fprintf(stderr, "Memory allocation failed.\n");
@@ -97,11 +96,12 @@ int main(int argc, char **argv) {
         WSACleanup();
         return 1;
     }
+
     snprintf(request, len, "GET / HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", website_to_connect);
-    send(client_socket, request, len, 0);
+    send(client_socket, request, strlen(request), 0);
 
     // getting the website response
-    // extra line - int total_bytes_in_response = 4096;
+    // TODO refractor and recheck the if else statements
     char *response = malloc(4096);
     int n = 0;
     while (1) {
@@ -111,12 +111,12 @@ int main(int argc, char **argv) {
         if (bytes_recieved > 0) {
             memcpy(response + (n * 4096), part, bytes_recieved);
             if (bytes_recieved == 4096) {
-                realloc(response, 4096 + (n * 4096));
+                response = realloc(response, 4096 + (n * 4096));
             }
         } else if (bytes_recieved == 0) {
             break;      // connection is close
         } else if (bytes_recieved < 0) {
-            fprintf(stderr, "Error in recv function.\n");
+            fprintf(stderr, "Error in recv function - %d\n", WSAGetLastError());
             closesocket(client_socket);
             WSACleanup();
             return 1;
@@ -124,8 +124,7 @@ int main(int argc, char **argv) {
         n++;
         free(part);
     }
-
     printf("%s\n", response);
     
-    return 1;
+    return 0;
 }   

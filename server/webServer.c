@@ -1,15 +1,9 @@
-/* INSTRUCTIONS
- * The port should listen forever
- * sends only ony thing no matter the request
- */
-
-// ! currently this is listenes to only one client, cahnge some things to make it such that it onyl stops if user stops it
-
 #include <stdbool.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <winsock2.h>
+
 
 int main(int argc, char **argv) {
     int PORT = 28333;
@@ -49,43 +43,46 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    // ? debug line
-    printf("Listening for a client on port %d ...", PORT);
+    printf("Listening for a client on port %d ...\n", PORT);
 
-    SOCKET client = accept(server_socket, NULL, NULL);
-    if (client == INVALID_SOCKET) {
-        fprintf(stderr, "Client socket accept failed - %d\n", WSAGetLastError());
-        closesocket(server_socket);
-        WSACleanup();
-        return 1;
-    }
-
-    char *buffer = malloc(4096);
-    int n = 0;
-    while (true) {
-        char *part = malloc(4096);
-        int recieved = recv(client, part, 4096, 0);
-
-        if (recieved > 0) {
-            memcpy(buffer + (n * 4096), part, recieved);
-            if (recieved == 4096) {
-                realloc(buffer, 4096 + (n * 4096));
-            }
-        } else if (recieved == 0) {
-            break;
-        } else if (recieved < 0) {
-            fprintf(stderr, "Error in recv function.\n");
-            closesocket(client);
+    // this ensures that the server listens forever, until it is stopped
+    while (1) {
+        SOCKET client = accept(server_socket, NULL, NULL);
+        if (client == INVALID_SOCKET) {
+            fprintf(stderr, "Client socket accept failed - %d\n", WSAGetLastError());
             closesocket(server_socket);
             WSACleanup();
             return 1;
         }
+
+        char *buffer = malloc(4096);
+        int n = 0;
+        while (true) {
+            char *part = malloc(4096);
+            int recieved = recv(client, part, 4096, 0);
+
+            if (recieved > 0) {
+                memcpy(buffer + (n * 4096), part, recieved);
+                if (recieved == 4096) buffer = realloc(buffer, 4096 + (n * 4096));
+                if (recieved > 0 && recieved < 4096) {
+                    
+                    printf("The recieved buffer is - \n\n%s", buffer);
+                    // this mean this will be the last pass after that connection will be closed
+                    const char *response = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\nConnection: close\r\n\r\nHello!";
+                    send(client, response, (int)strlen(response), 0);
+                    break;
+                }
+            } else if (recieved == 0) {
+                break;
+            } else if (recieved < 0) {
+                fprintf(stderr, "Error in recv function - %d\n", WSAGetLastError());
+                closesocket(client);
+            }
+            n++;
+            free(part);
+        }
+        closesocket(client);
+        free(buffer);
     }
-
-    printf("Recieved - %s\n", buffer);
-
-    const char *response = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\nConnection: close\r\n\r\nHello!\r\n\r\n";
-    send(client, response, (int)sizeof(response) - 1, 0);
-    
     return 0;
 }
