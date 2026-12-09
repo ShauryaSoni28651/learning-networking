@@ -4,6 +4,88 @@
 #include <string.h>
 #include <winsock2.h>
 
+
+// helper function to read file content and return it as a string
+char *read_file_content(const char *file_path) {
+    FILE *file = fopen(file_path, "rb");
+    if (file == NULL) {
+        fprintf(stderr, "Failed to open file - %s\n", file_path);
+        return NULL;
+    }
+
+    if (fseek(file, 0, SEEK_END) != 0);
+    long file_size = ftell(file);
+    if (fseek(file, 0, SEEK_SET) != 0);
+
+    char *content = malloc(file_size + 1);
+    if (content == NULL) {
+        fprintf(stderr, "Memory allocation failed - %s\n", file_path);
+        fclose(file);
+        return NULL;
+    }
+
+    if (fread(content, 1, file_size, file) != file_size) {
+        fprintf(stderr, "Failed to read file content - %s\n", file_path);
+        free(content);
+        fclose(file);
+        return NULL;
+    }
+
+    content[file_size] = '\0';
+    fclose(file);
+    return content;
+}
+
+
+// helper function to process the request recieved and build the response string
+const char *build_response(const char *req) {
+    size_t content_length = 0;
+    const char *http_ok_status = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\nConnection: close\r\n\r\n";
+    const char *default_response = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\nConnection: close\r\n\r\nHello!";
+    
+    // to extract the file path from the request
+    const char *file_start = strpbrk(req, "/");
+    file_start++; // Move past the '/'
+    const char *file_end = strpbrk(file_start, " ");
+
+    // there is no file path, so we return the fixed response
+    if (file_start + 1 == file_end) return default_response;
+
+    size_t filename_len = file_end - file_start;
+    char *file = malloc(filename_len + 1);
+    if (file == NULL) {
+        fprintf(stderr, "Memory allocation failed.\n");
+        return default_response; // Return the fixed response if memory allocation fails
+    }
+    
+    memcpy(file, file_start, filename_len);
+    file[filename_len] = '\0';
+
+    const char *file_content = read_file_content(file);
+    if (file_content == NULL) {
+        free(file);
+        return default_response; // Return the fixed response if file processing fails
+    }
+
+    size_t file_content_len = (file_content ? strlen(file_content) : 0);
+    content_length += file_content_len;
+    int fixed_length = snprintf(NULL, 0, http_ok_status, content_length);
+
+    char *response = malloc(fixed_length + file_content_len + 1);
+    if (response == NULL) {
+        fprintf(stderr, "Memory allocation failed.\n");
+        free(file);
+        return default_response; // Return the fixed response if memory allocation fails
+    }
+
+    snprintf(response, fixed_length + 1, http_ok_status, content_length);
+    memcpy(response + fixed_length, file_content, file_content_len);
+    response[fixed_length + file_content_len] = '\0';
+    free(file);
+    return response;
+}
+
+
 // helper function to check \r\n\r\n
 static int contains_header_end(const char *buf, size_t len) {
     if (len < 4) return 0;
@@ -14,15 +96,12 @@ static int contains_header_end(const char *buf, size_t len) {
     return 0;
 }
 
+
 int main(int argc, char **argv) {
     int PORT = 28333;
-
     if (argc == 2) PORT = atoi(argv[1]);
     
-    // this is the response the server will give
-    
     WSADATA wsa;
-    // WSAStartup returns 0 when it suceeds
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
         fprintf(stderr, "WSAStartup failed - %d\n", WSAGetLastError());
         return 1;
@@ -96,7 +175,8 @@ int main(int argc, char **argv) {
                 size += byte_recieved;
 
                 if (contains_header_end(buffer, size)) {
-                    const char *response = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\nConnection: close\r\n\r\nHello!";
+                    // here buffer is the request recieved
+                    const char *response = build_response(buffer);
                     send(client, response, (int)strlen(response), 0);
                     break;
                 }
