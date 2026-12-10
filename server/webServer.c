@@ -4,6 +4,43 @@
 #include <string.h>
 #include <winsock2.h>
 
+// array holding the response messages for the response codes
+const char *responses[] = {
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\nConnection: close\r\n\r\nHello!", // defualt response for 200 OK
+    "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", // response for bad request
+    "HTTP/1.1 403 Foridden\r\nContent-Type: text/plain\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", // response for requesting a bad file
+    "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", // respoonse for file not found
+    "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", // for server errors
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" // use this if all is ok and build is reqd
+};
+
+
+// helper function to trim the file path function return 0 if the file is accepted and trimmed and 1 if the file is not accepted
+// reject absolute paths, and drive letters like C:, reject parent access and hidden files
+int trim_file_path(const char *file_path) {
+    const char *temp = file_path;
+    const char *prev = NULL;
+    // check for absolute paths and drive letters, access to parent
+    if (temp[0] == '/' || temp[0] == '\\' || temp[1] == ':') return 1;
+    if (temp[0] == '.' && temp[1] == '.') return 1;
+
+    // current directory
+    if (temp[0] == '.' && temp[1] == '/') {
+        
+        prev = temp + 1;
+        temp += 2; // Move past the './'
+        while (*temp != '\0') {
+            // if . at start is found, then reject
+            if (*prev == '/' && *temp == '.') return 1;
+            prev = temp;
+            temp++;
+        }
+    }
+
+    // the file path is accepted 
+    return 0;
+}
+
 
 // helper function to read file content and return it as a string
 char *read_file_content(const char *file_path) {
@@ -40,49 +77,50 @@ char *read_file_content(const char *file_path) {
 // helper function to process the request recieved and build the response string
 const char *build_response(const char *req) {
     size_t content_length = 0;
-    const char *http_ok_status = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\nConnection: close\r\n\r\n";
-    const char *default_response = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\nConnection: close\r\n\r\nHello!";
     
     // to extract the file path from the request
     const char *file_start = strpbrk(req, "/");
     file_start++; // Move past the '/'
     const char *file_end = strpbrk(file_start, " ");
 
-    // there is no file path, so we return the fixed response
-    if (file_start + 1 == file_end) return default_response;
+    // there is no file path, so we return 200 ok
+    if (file_start + 1 == file_end) return responses[0];
 
     size_t filename_len = file_end - file_start;
     char *file = malloc(filename_len + 1);
-    if (file == NULL) {
-        fprintf(stderr, "Memory allocation failed.\n");
-        return default_response; // Return the fixed response if memory allocation fails
-    }
+    if (file == NULL) return responses[4]; // Return 500 if memory allocation fails
     
     memcpy(file, file_start, filename_len);
     file[filename_len] = '\0';
 
+    // first check if the file is forbidden or not
+    if (trim_file_path(file) == 1) {
+        // the file is rejected
+        free(file);
+        return responses[2];
+    }
+    
     const char *file_content = read_file_content(file);
     if (file_content == NULL) {
         free(file);
-        return default_response; // Return the fixed response if file processing fails
+        return responses[3]; // Return 404 if file processing fails
     }
 
     size_t file_content_len = (file_content ? strlen(file_content) : 0);
     content_length += file_content_len;
-    int fixed_length = snprintf(NULL, 0, http_ok_status, content_length);
+    int response5_len = snprintf(NULL, 0, responses[5], content_length);
 
-    char *response = malloc(fixed_length + file_content_len + 1);
-    if (response == NULL) {
-        fprintf(stderr, "Memory allocation failed.\n");
+    char *buffer = malloc(response5_len + file_content_len + 1);
+    if (buffer == NULL) {
         free(file);
-        return default_response; // Return the fixed response if memory allocation fails
+        return responses[4]; // Return 500 if memory allocation fails
     }
 
-    snprintf(response, fixed_length + 1, http_ok_status, content_length);
-    memcpy(response + fixed_length, file_content, file_content_len);
-    response[fixed_length + file_content_len] = '\0';
+    snprintf(buffer, response5_len + 1, responses[5], content_length);
+    memcpy(buffer + response5_len, file_content, file_content_len);
+    buffer[response5_len + file_content_len] = '\0';
     free(file);
-    return response;
+    return buffer;
 }
 
 
@@ -90,8 +128,7 @@ const char *build_response(const char *req) {
 static int contains_header_end(const char *buf, size_t len) {
     if (len < 4) return 0;
     for (size_t i = 0; i + 4 <= len; i++) {
-        if (buf[i] == '\r' && buf[i+1] == '\n' && buf[i+2] == '\r' && buf[i+3] == '\n')
-            return 1;
+        if (buf[i] == '\r' && buf[i+1] == '\n' && buf[i+2] == '\r' && buf[i+3] == '\n') return 1;
     }
     return 0;
 }

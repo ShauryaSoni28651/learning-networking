@@ -8,15 +8,14 @@
 int PORT = 80;
 const char *file = NULL;
 
+// helper function to extract the hostname from the full URL
 char* get_hostname(const char *full_url) {
-    const char *temp_url = full_url; // url = http://localhost:28333/file1.txt
+    const char *temp_url = full_url;
     if (strncmp("http://", temp_url, 7) == 0) {
         temp_url += 7;
     }
 
-    // url = localhost:28333/file1.txt
     const char *hostname_end = strpbrk(temp_url, ":/");
-    // hostname_end = :28333/file1.txt
     size_t hostname_len = hostname_end ? (size_t)(hostname_end - temp_url) : strlen(temp_url);
 
     char *hostname = malloc(hostname_len + 1);
@@ -45,7 +44,6 @@ char* get_hostname(const char *full_url) {
         PORT = atoi(port);
         free(port);
 
-        // port_end = /file1.txt
         file = (port_end != NULL && *port_end == '/') ? port_end + 1 : NULL;
     } else if (*hostname_end == '/') {
         // no port number, but there is a file path
